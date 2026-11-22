@@ -1,21 +1,20 @@
 `timescale 1ns / 1ps
-module uart_loopback_decoder(
-    input clk,
-    input rst,
-    input rx,  //from PC
-    output tx  //to PC
+module uart_loopback_decoder (
+    input  clk,
+    input  rst,
+    input  rx,   //from PC
+    output tx    //to PC
 );
-    wire w_b_tick,w_rx_done;
-    wire [7:0]w_rx_data;
-    ascii_decoder U_ASCII_DECODER(
-    .clk(clk),
-    .rst(rst),
-    .enable(),
-    .ascii(),
-    .pop(),
-    .bin()
-);
-    
+    wire w_b_tick, w_rx_done;
+    wire w_enable;
+    wire [7:0] w_rx_data, w_bin;
+    ascii_decoder U_ASCII_DECODER (
+        .rx_done(w_rx_done),
+        .ascii(w_rx_data),
+        .enable(w_enable),
+        .bin(w_bin)
+    );
+
     uart_rx U_UART_RX (
         .clk    (clk),
         .rst    (rst),
@@ -29,12 +28,12 @@ module uart_loopback_decoder(
     uart_tx U_UART_TX (
         .clk     (clk),
         .rst     (rst),
-        .tx_start(w_rx_done),
-        .tx_data (w_rx_data),
+        .tx_start(w_enable),
+        .tx_data (w_bin),
         .b_tick  (w_b_tick),
         .tx      (tx),
-        .tx_busy()
-        
+        .tx_busy ()
+
     );
 
     baud_tick_gen U_BAUD_TICK_GEN (
