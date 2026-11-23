@@ -1,20 +1,14 @@
 `timescale 1ns / 1ps
-module uart_loopback_decoder (
+module uart_fifo_loopback (
     input  clk,
     input  rst,
     input  rx,   //from PC
     output tx    //to PC
 );
-    wire w_b_tick, w_rx_done;
-    wire w_enable;
-    wire [7:0] w_rx_data, w_bin;
-    ascii_decoder U_ASCII_DECODER (
-        .rx_done(w_rx_done),
-        .ascii(w_rx_data),
-        .enable(w_enable),
-        .bin(w_bin)
-    );
-
+    wire w_b_tick;
+    wire w_rx_done;
+    wire [7:0] w_rx_data, w_fifo_rx_pop_data, w_fifo_tx_pop_data,w_bin;
+    wire w_fifo_tx_full, w_fifo_rx_empty, w_fifo_tx_empty,w_tx_busy;
     uart_rx U_UART_RX (
         .clk    (clk),
         .rst    (rst),
@@ -23,16 +17,42 @@ module uart_loopback_decoder (
         .rx_data(w_rx_data),
         .rx_done(w_rx_done)
     );
+    fifo U_FIFO_RX (
+        .clk      (clk),
+        .rst      (rst),
+        .push     (w_rx_done),           //from uart rx
+        .pop      (~w_fifo_tx_full),
+        .push_data(w_rx_data),
+        .pop_data (w_fifo_rx_pop_data),
+        .full     (),
+        .empty    (w_fifo_rx_empty)
+    );
+ ascii_decoder U_ASCII_DECODER(
+    // .rx_done(),
+    .ascii(w_fifo_rx_pop_data),
+    // .enable(),
+    .bin(w_bin)
+);
+    fifo U_FIFO_TX (
+        .clk      (clk),
+        .rst      (rst),
+        .push     (~w_fifo_rx_empty),
+        .pop      (~w_tx_busy),
+        .push_data(w_bin),
+        .pop_data (w_fifo_tx_pop_data),
+        .full     (w_fifo_tx_full),
+        .empty    (w_fifo_tx_empty)
+    );
 
     //uart tx
     uart_tx U_UART_TX (
         .clk     (clk),
         .rst     (rst),
-        .tx_start(w_enable),
-        .tx_data (w_bin),
+        .tx_start(~w_fifo_tx_empty),
+        .tx_data (w_fifo_tx_pop_data),
         .b_tick  (w_b_tick),
         .tx      (tx),
-        .tx_busy ()
+        .tx_busy (w_tx_busy)
 
     );
 

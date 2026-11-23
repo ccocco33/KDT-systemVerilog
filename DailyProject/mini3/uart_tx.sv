@@ -23,7 +23,7 @@ module uart_tx (
         if (rst) begin
             c_state        <= IDEL;
             bit_count_reg  <= 3'b0;
-            b_tick_cnt_reg <= 0; //내가 바꿈
+            b_tick_cnt_reg <= 0;  //내가 바꿈
             data_reg       <= 8'h0;
             tx_reg         <= 1'b1;
             tx_busy_reg    <= 1'b0;
@@ -53,6 +53,7 @@ module uart_tx (
                     bit_count_next = 0;
                     b_tick_cnt_next = 0;
                     data_next = tx_data;
+                    tx_busy_next = 1'b1;
                     n_state = START;
                 end
             end
@@ -64,7 +65,7 @@ module uart_tx (
                         n_state = DATA;
                         b_tick_cnt_next = 0;
                     end else begin
-                        b_tick_cnt_next = b_tick_cnt_reg +1;
+                        b_tick_cnt_next = b_tick_cnt_reg + 1;
                         // bit_count_next  = 3'b0;
                         // n_state         = DATA;
                     end
@@ -74,7 +75,7 @@ module uart_tx (
                 tx_next = data_reg[0];
                 if (b_tick) begin
                     if (b_tick_cnt_reg == 15) begin
-                            b_tick_cnt_next = 0;
+                        b_tick_cnt_next = 0;
                         if (bit_count_reg == 7) begin
                             n_state = STOP;
                         end else begin
@@ -82,20 +83,20 @@ module uart_tx (
                             bit_count_next = bit_count_reg + 1;
                         end
                     end else begin
-                        b_tick_cnt_next = b_tick_cnt_reg +1;
+                        b_tick_cnt_next = b_tick_cnt_reg + 1;
                     end
                 end
             end
             STOP: begin
                 tx_next = 1'b1;
                 if (b_tick) begin
-                    if(b_tick_cnt_reg == 15)n_state = IDEL;
-                    else b_tick_cnt_next = b_tick_cnt_reg +1;
+                    if (b_tick_cnt_reg == 15) begin
+                        n_state = IDEL;
+                        tx_busy_next = 1'b0;
+                    end else b_tick_cnt_next = b_tick_cnt_reg + 1;
                 end
             end
         endcase
-
     end
-
 endmodule
 

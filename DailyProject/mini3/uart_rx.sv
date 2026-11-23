@@ -18,19 +18,22 @@ module uart_rx (
     assign rx_data = data_reg;
     assign rx_done = rx_done_reg;
 
+    reg rx_s1, rx_s2;
     always @(posedge clk, posedge rst) begin
         if (rst) begin
-            c_state     <= IDLE;
-            b_tick_cnt  <= 4'h0;
-            bit_cnt     <= 3'h0;
-            rx_done_reg <= 1'b0;
-            data_reg    <= 8'h0;
+            c_state        <= IDLE;
+            b_tick_cnt     <= 4'h0;
+            bit_cnt        <= 3'h0;
+            rx_done_reg    <= 1'b0;
+            data_reg       <= 8'h0;
+            {rx_s2, rx_s1} <= 2'b11;
         end else begin
-            c_state     <= n_state;
-            b_tick_cnt  <= b_tick_cnt_next;
-            bit_cnt     <= bit_cnt_next;
-            rx_done_reg <= rx_done_next;
-            data_reg    <= data_next;
+            c_state        <= n_state;
+            b_tick_cnt     <= b_tick_cnt_next;
+            bit_cnt        <= bit_cnt_next;
+            rx_done_reg    <= rx_done_next;
+            data_reg       <= data_next;
+            {rx_s2, rx_s1} <= {rx_s1, rx};
         end
     end
     //next, output
@@ -49,7 +52,7 @@ module uart_rx (
                 b_tick_cnt_next = 0;
                 rx_done_next    = 1'b0;
                 if (b_tick) begin
-                    if (!rx) begin
+                    if (!rx_s2) begin
                         n_state = START;
                     end
                 end
@@ -57,11 +60,14 @@ module uart_rx (
             START: begin
                 if (b_tick) begin
                     if (b_tick_cnt == 7) begin
-                        b_tick_cnt_next = 0;
-                        bit_cnt_next    = 0;
-                        data_next       = 8'h00;
-                        n_state         = DATA;
-                        // if (!b_tick_cnt & !bit_cnt) begin
+                        if (rx_s2) begin
+                            n_state = IDLE;
+                        end else begin
+                            b_tick_cnt_next = 0;
+                            bit_cnt_next    = 0;
+                            data_next       = 8'h00;
+                            n_state         = DATA;
+                        end
                     end else begin
                         b_tick_cnt_next = b_tick_cnt + 1;
                         // end
@@ -72,13 +78,11 @@ module uart_rx (
                 if (b_tick) begin
                     if (b_tick_cnt == 15) begin
                         b_tick_cnt_next = 0;
-                        data_next = {rx, data_reg[7:1]};
+                        data_next = {rx_s2, data_reg[7:1]};
                         if (bit_cnt == 7) begin
                             n_state = STOP;
                         end else begin
                             bit_cnt_next = bit_cnt + 1;
-                            //right shift data register
-                            // data_next = {1'b0,data_reg[7:1]};
                         end
                     end else begin
                         b_tick_cnt_next = b_tick_cnt + 1;
@@ -88,13 +92,12 @@ module uart_rx (
             STOP: begin
                 if (b_tick) begin
                     if (b_tick_cnt == 15) begin
-                        rx_done_next = 1'b1;
-                        n_state      = IDLE;
-                        // if (rx) begin
-                        //     n_state = IDLE;
-                        //     b_tick_cnt_next = 0;
-                        //     rx_done = 1'b1;
-                        // end else $display("error");
+                        if (rx_s2) begin
+                            rx_done_next = 1'b1;
+                            n_state      = IDLE;
+                        end else begin
+                            n_state = IDLE;
+                        end
                     end else begin
                         b_tick_cnt_next = b_tick_cnt + 1;
                     end
