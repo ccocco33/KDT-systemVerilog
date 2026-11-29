@@ -3,8 +3,9 @@
 package uart_rx_pkg;
     import uvm_pkg::*;
 
-    parameter BAUD_CLK = (100_000_000 / 9600);
-    parameter BAUD_PERIOD = BAUD_CLK * 10;
+    parameter BAUD_CLK = (100_000_000 / 9600);  // 1bit (clk)
+    parameter BAUD_PERIOD = BAUD_CLK * 10;       // 1bit (ns)
+    parameter BTICK_CLK = BAUD_CLK / 16;         // b_tick period (clk)
     parameter BAUD_FASTER = BAUD_PERIOD - (BAUD_PERIOD / 20);
     parameter BAUD_SLOWER = BAUD_PERIOD + (BAUD_PERIOD / 20);
     typedef enum bit [1:0] {
@@ -150,9 +151,13 @@ class uart_seq_item extends uvm_sequence_item;
     rand int unsigned pop_cnt;  // pop count after 1 frame
     constraint c_pop { pop_cnt dist {0 := 4, 1 := 3, 2 := 2, 3 := 1}; }
 
+    rand bit       pop_with_push;  // pop at rx_done cycle (push & pop 동시)
+    constraint c_pwp { pop_with_push dist {1 := 2, 0 := 8}; }
+
     bit            is_pop;     // 0:rx_done, 1:pop
     bit            was_full;
     bit            was_empty;
+    bit            with_push;  // pop 순간 rx_done 도 1
     int            level;      // fifo data count
 
     // hex char 70%
@@ -244,7 +249,18 @@ class uart_rx_driver extends uvm_driver #(uart_seq_item);
             seq_item_port.get_next_item(seq_item);
             @(negedge uart_vif.clk);
             uart_vif.rst = 0;
-            uart_sender(seq_item.send_data, NORMAL);
+            fork
+                uart_sender(seq_item.send_data, NORMAL);
+                begin
+                    if (seq_item.pop_with_push) begin  // push & pop 동시
+                        @(posedge uart_vif.rx_done);
+                        @(negedge uart_vif.clk);
+                        uart_vif.pop = 1;
+                        @(negedge uart_vif.clk);
+                        uart_vif.pop = 0;
+                    end
+                end
+            join
             for (int i = 0; i < seq_item.interval; i++) begin
                 #10;
             end
@@ -404,6 +420,8 @@ class uart_rx_monitor_out extends uvm_monitor;
             item.is_pop    = 1;
             item.bin       = uart_vif.bin;
             item.was_empty = uart_vif.empty;
+            item.was_full  = uart_vif.full;
+            item.with_push = uart_vif.rx_done;
             item.level     = fifo_level();
             item.rst       = uart_vif.rst;
             out_port.write(item);
@@ -479,6 +497,7 @@ class uart_rx_scoreboard extends uvm_scoreboard;
     int rx_pass, rx_fail = 0;
     int bin_pass, bin_fail = 0;
     int overflow, pop_empty, model_fail = 0;
+    int push_pop = 0;
     int max_level = 0;
 
     function logic [4:0] ref_decode(logic [7:0] ascii);
@@ -533,11 +552,13 @@ class uart_rx_scoreboard extends uvm_scoreboard;
     function void check_pop(uart_seq_item t);
         logic [7:0] exp;
         logic [4:0] exp_bin;
+        if (t.with_push) push_pop++;
         if (t.was_empty) begin  // empty pop -> ignore
             pop_empty++;
-            if (fifo_q.size() != 0) begin
+            // push 동시면 방금 들어온 1개가 모델에 있음
+            if (fifo_q.size() != (t.with_push ? 1 : 0)) begin
                 model_fail++;
-                `uvm_error("SCB", $sformatf("empty=1, model count=%0d", fifo_q.size()))
+                `uvm_error("SCB", $sformatf("empty=1, push=%0d, model count=%0d", t.with_push, fifo_q.size()))
             end
             return;
         end
@@ -565,8 +586,8 @@ class uart_rx_scoreboard extends uvm_scoreboard;
     function void report_phase(uvm_phase phase);
         `uvm_info("SCB", $sformatf("rx_data pass=%0d fail=%0d", rx_pass, rx_fail), UVM_NONE)
         `uvm_info("SCB", $sformatf("bin     pass=%0d fail=%0d", bin_pass, bin_fail), UVM_NONE)
-        `uvm_info("SCB", $sformatf("fifo    overflow=%0d empty_pop=%0d max=%0d model_fail=%0d",
-                                   overflow, pop_empty, max_level, model_fail), UVM_NONE)
+        `uvm_info("SCB", $sformatf("fifo    overflow=%0d empty_pop=%0d push_pop=%0d max=%0d model_fail=%0d",
+                                   overflow, pop_empty, push_pop, max_level, model_fail), UVM_NONE)
     endfunction
 endclass
 
@@ -598,6 +619,13 @@ class uart_rx_coverage extends uvm_subscriber #(uart_seq_item);
             bins pop_normal  = {3'b100};
             bins pop_empty   = {3'b101};
         }
+        // push & pop 동시 (control_unit 2'b11)
+        cp_push_pop : coverpoint {seq_item.was_full, seq_item.was_empty}
+                      iff (seq_item.is_pop && seq_item.with_push) {
+            bins mid   = {2'b00};
+            bins full  = {2'b10};
+            bins empty = {2'b01};
+        }
     endgroup
 
     function new(string name = "uart_rx_cov", uvm_component parent);
@@ -611,10 +639,10 @@ class uart_rx_coverage extends uvm_subscriber #(uart_seq_item);
     endfunction
 
     function void report_phase(uvm_phase phase);
-        `uvm_info("COV", $sformatf("coverage = %.1f%% (rx_data %.1f%%, bin %.1f%%, level %.1f%%, event %.1f%%)",
+        `uvm_info("COV", $sformatf("coverage = %.1f%% (rx_data %.1f%%, bin %.1f%%, level %.1f%%, event %.1f%%, push_pop %.1f%%)",
                                    cg_uart.get_coverage(), cg_uart.cp_rx_data.get_coverage(),
                                    cg_uart.cp_bin.get_coverage(), cg_uart.cp_level.get_coverage(),
-                                   cg_uart.cp_event.get_coverage()), UVM_NONE)
+                                   cg_uart.cp_event.get_coverage(), cg_uart.cp_push_pop.get_coverage()), UVM_NONE)
     endfunction
 endclass
 

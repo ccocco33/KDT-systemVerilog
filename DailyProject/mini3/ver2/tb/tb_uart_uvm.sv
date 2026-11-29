@@ -4,6 +4,7 @@ package uart_rx_pkg;
     import uvm_pkg::*;
 
     parameter BAUD_CLK = (100_000_000 / 9600);
+    parameter BTICK_CLK   = BAUD_CLK / 16;
     parameter BAUD_PERIOD = BAUD_CLK * 10;
     parameter BAUD_FASTER = BAUD_PERIOD - (BAUD_PERIOD / 20);
     parameter BAUD_SLOWER = BAUD_PERIOD + (BAUD_PERIOD / 20);
@@ -111,7 +112,7 @@ interface uart_interface (
         $rose(c_state == 2'd3) |->
             ((c_state == 2'd3) throughout b_tick[->16]) ##1 (c_state == 2'd0))
     else `uvm_error("ASSERT_RX", "STOP 구간이 16 tick 이 아님")
-    
+
     // b_tick 다음 b_tick 까지 651 clk (사이 650 clk 은 0 -> 1clk 펄스도 같이 확인)
     a_btick_period :
     assert property (@(posedge clk) disable iff (rst)
