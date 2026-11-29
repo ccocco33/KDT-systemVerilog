@@ -174,17 +174,12 @@ class uart_seq_item extends uvm_sequence_item;
     function new(string name = "uart_seq_itme");
         super.new(name);
     endfunction
-    function void debug_print(string name);
-        `uvm_info(name, $sformatf(
-                  "send_data = %h,interval = %d,kind = %d,rst = %d,rx_done =%d,rx_data = %h, bin = %h", 
-                  send_data,
-                  interval,
-                  kind,
-                  rst,
-                  rx_done,
-                  rx_data,
-                  bin
-        ), UVM_MEDIUM)
+    // 디버그 출력 : [시간] 누가 | item 값 | 메시지
+    //   +UVM_VERBOSITY=UVM_LOW 로 실행하면 출력 안 함
+    function void debug_print(string name, string msg = "");
+        if (uvm_report_enabled(UVM_MEDIUM, UVM_INFO, "DEBUG"))
+            $display("[%t] %-7s | send=%h rx_data=%h bin=%h | %s",
+                     $realtime, name, send_data, rx_data, bin, msg);
     endfunction
 endclass
 //sequence
@@ -205,7 +200,7 @@ class uart_rx_sequence extends uvm_sequence #(uart_seq_item);
                 seq_item);  //request wait until calling from driver request
             if (!seq_item.randomize())
                 `uvm_fatal("SEQ", "fail seq_item randomize")
-            seq_item.debug_print("SEQ");
+            seq_item.debug_print("SEQ", "item 생성 -> drv");
             finish_item(seq_item);
         end
     endtask
@@ -245,13 +240,17 @@ class uart_rx_driver extends uvm_driver #(uart_seq_item);
         forever begin
             //to request to sequence for next seq_item
             seq_item_port.get_next_item(seq_item);
+            seq_item.debug_print("DRV", "item 받음");
             @(negedge uart_vif.clk);
             uart_vif.rst = 0;
+            seq_item.debug_print("DRV", "frame 전송 시작");
             uart_sender(seq_item.send_data, NORMAL);
+            seq_item.debug_print("DRV", "frame 전송 끝");
             for (int i = 0; i < seq_item.interval; i++) begin
                 #10;
             end
             fifo_pop();
+            seq_item.debug_print("DRV", "item_done");
             seq_item_port.item_done();
         end
     endtask
@@ -284,6 +283,7 @@ class uart_rx_driver extends uvm_driver #(uart_seq_item);
     task fifo_pop();
         @(negedge uart_vif.clk);
         if (!uart_vif.empty) begin
+            seq_item.debug_print("DRV", "pop");
             uart_vif.pop = 1;
             @(negedge uart_vif.clk);
             uart_vif.pop = 0;
@@ -326,10 +326,12 @@ class uart_rx_monitor_in extends uvm_monitor;
         forever begin
             wait (!uart_vif.rx);  //wait : until rx 0,@ : edge
             seq_item = uart_seq_item::type_id::create("seq_mon_in");
+            seq_item.debug_print("MON_IN", "start bit 감지");
             uart_rx_collector(seq_item.send_data);
             seq_item.interval = 0;  //test
             seq_item.rst      = uart_vif.rst;
             seq_item.kind     = NORMAL;
+            seq_item.debug_print("MON_IN", "수집 완료 -> scb");
             in_port.write(seq_item);
         end
     endtask
@@ -381,11 +383,13 @@ class uart_rx_monitor_out extends uvm_monitor;
             seq_item          = uart_seq_item::type_id::create("seq_mon_out");
             seq_item.rx_done  = uart_vif.rx_done;
             seq_item.rx_data  = uart_vif.rx_data;
+            seq_item.debug_print("MON_OUT", "rx_done 감지");
             @(posedge uart_vif.pop);
             seq_item.bin      = uart_vif.bin;
             seq_item.interval = 0;  //test
             seq_item.rst      = uart_vif.rst;
             seq_item.kind     = NORMAL;
+            seq_item.debug_print("MON_OUT", "pop 감지 -> scb");
             out_port.write(seq_item);
         end
     endtask
@@ -470,7 +474,7 @@ class uart_rx_scoreboard extends uvm_scoreboard;
         // store expect data
         expect_data = t.send_data;
         expect_bin  = ref_decode(t.send_data);  // [추가]
-        t.debug_print("SCB");
+        t.debug_print("SCB", "기대값 저장");
     endfunction
     function void write_out(uart_seq_item t);
         string line;
@@ -497,7 +501,7 @@ class uart_rx_scoreboard extends uvm_scoreboard;
             fail_log.push_back(line);
             `uvm_error("SCB", line)
         end
-        t.debug_print("SCB");
+        t.debug_print("SCB", ok ? "비교 PASS" : "비교 FAIL");
     endfunction
    
     function void print_row(string s);
@@ -687,6 +691,7 @@ module tb_uart_uvm ();
         uvm_config_db#(virtual uart_interface)::set(null, "*", "uart_vif",
                                                     uart_if);
         // `uvm_fatal("tb_uart_uvm"," Cant't set uart interface")
+        $timeformat(-9, 0, " ns", 12);  // debug_print 시간 표시 (ns)
         run_test("uvm_test_uart");
         $finish;
     end
