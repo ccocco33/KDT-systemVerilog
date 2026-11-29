@@ -112,6 +112,18 @@ interface uart_interface (
             ((c_state == 2'd3) throughout b_tick[->16]) ##1 (c_state == 2'd0))
     else `uvm_error("ASSERT_RX", "STOP 구간이 16 tick 이 아님")
 
+    // b_tick 다음 b_tick 까지 651 clk (사이 650 clk 은 0 -> 1clk 펄스도 같이 확인)
+    a_btick_period :
+    assert property (@(posedge clk) disable iff (rst)
+        b_tick |=> (!b_tick) [* BTICK_CLK - 1] ##1 b_tick)
+    else `uvm_error("ASSERT_BTICK", $sformatf("b_tick 간격이 %0d clk 이 아님", BTICK_CLK))
+
+    // 리셋 해제 후 첫 b_tick 도 651 clk 뒤
+    a_btick_first :
+    assert property (@(posedge clk) disable iff (rst)
+        $fell(rst) |-> (!b_tick) [* BTICK_CLK] ##1 b_tick)
+    else `uvm_error("ASSERT_BTICK", "리셋 해제 후 첫 b_tick 위치가 틀림")
+
     // 클럭이 없는 조합회로라 deferred assertion(assert #0) 사용
     always_comb begin
         a_bin_legal :
