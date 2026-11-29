@@ -152,17 +152,15 @@ endinterface
 class uart_seq_item extends uvm_sequence_item;
     rand bit [7:0] send_data;
     rand bit [9:0] interval;  // range 0~651, unit 10clk
-    kind_e         kind;
+    // kind_e         kind;
     bit            rst;  // dut reset,active positive reset
     logic          rx_done;  //uart receive done, 1tick signal
     logic    [7:0] rx_data;  //uart receive data,sync with rx_done
     logic    [4:0] bin;      //decoder output
 
     rand int unsigned pop_cnt;  // pop count after 1 frame
-    constraint c_pop { pop_cnt dist {0 := 5, 1 := 3, 2 := 1, 3 := 1}; }  // 평균 pop 1.0
 
     rand bit       pop_with_push;  // pop at rx_done cycle (push & pop 동시)
-    constraint c_pwp { pop_with_push dist {1 := 2, 0 := 8}; }
 
     bit            is_pop;     // 0:rx_done, 1:pop
     bit            was_full;
@@ -172,6 +170,8 @@ class uart_seq_item extends uvm_sequence_item;
 
     // hex char 70%
     rand bit       is_hex;
+    constraint c_pwp { pop_with_push dist {1 := 2, 0 := 8}; }
+    constraint c_pop { pop_cnt dist {0 := 5, 1 := 3, 2 := 1, 3 := 1}; }  // 평균 pop 1.0
     constraint c_hex { is_hex dist {1 := 7, 0 := 3}; }
     constraint c_data {
         if (is_hex) send_data inside {[8'h30:8'h39], [8'h41:8'h46], [8'h61:8'h66]};
