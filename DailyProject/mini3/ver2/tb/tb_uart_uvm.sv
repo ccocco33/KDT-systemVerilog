@@ -187,20 +187,45 @@ class uart_rx_sequence extends uvm_sequence #(uart_seq_item);
     `uvm_object_utils(uart_rx_sequence)
     uart_seq_item seq_item;
 
-    int run_count = 50;  // [수정] 2 -> 50
+    int run_count = 50;  // random 개수
     function new(string name = "uart_rx_seq");
         super.new(name);
     endfunction
 
     task body();
+        string    hex    = "0123456789ABCDEFabcdef";            // hex 22개
+        bit [7:0] inv[4] = '{8'h2F, 8'h3A, 8'h47, 8'h67};       // '/' ':' 'G' 'g' (hex 범위 바로 옆)
+        bit [7:0] d;
         `uvm_info("SEQ", " body", UVM_LOW)
         seq_item = uart_seq_item::type_id::create("uart_seq_item");
+
+        // 1) fixed : hex 22개 전부
+        for (int i = 0; i < hex.len(); i++) begin
+            d = hex[i];
+            start_item(seq_item);
+            if (!seq_item.randomize() with { send_data == d; })
+                `uvm_fatal("SEQ", "fail seq_item randomize")
+            seq_item.debug_print("SEQ", "item created (hex) -> drv");
+            finish_item(seq_item);
+        end
+
+        // 2) fixed : 경계 무효 문자 4개
+        foreach (inv[i]) begin
+            d = inv[i];
+            start_item(seq_item);
+            if (!seq_item.randomize() with { send_data == d; })
+                `uvm_fatal("SEQ", "fail seq_item randomize")
+            seq_item.debug_print("SEQ", "item created (invalid) -> drv");
+            finish_item(seq_item);
+        end
+
+        // 3) random
         repeat (run_count) begin
             start_item(
                 seq_item);  //request wait until calling from driver request
             if (!seq_item.randomize())
                 `uvm_fatal("SEQ", "fail seq_item randomize")
-            seq_item.debug_print("SEQ", "item created -> drv");
+            seq_item.debug_print("SEQ", "item created (random) -> drv");
             finish_item(seq_item);
         end
     endtask

@@ -159,7 +159,7 @@ class uart_seq_item extends uvm_sequence_item;
     logic    [4:0] bin;      //decoder output
 
     rand int unsigned pop_cnt;  // pop count after 1 frame
-    constraint c_pop { pop_cnt dist {0 := 4, 1 := 3, 2 := 2, 3 := 1}; }
+    constraint c_pop { pop_cnt dist {0 := 5, 1 := 3, 2 := 1, 3 := 1}; }  // 평균 pop 1.0
 
     rand bit       pop_with_push;  // pop at rx_done cycle (push & pop 동시)
     constraint c_pwp { pop_with_push dist {1 := 2, 0 := 8}; }
@@ -204,14 +204,41 @@ class uart_rx_sequence extends uvm_sequence #(uart_seq_item);
     `uvm_object_utils(uart_rx_sequence)
     uart_seq_item seq_item;
 
-    int run_count = 100;
+    int run_count = 100;  // random 개수
     function new(string name = "uart_rx_seq");
         super.new(name);
     endfunction
 
+    // frame 1개 + pop 횟수 / 동시 pop 지정
+    task send(int unsigned pc, bit pwp);
+        start_item(seq_item);
+        if (!seq_item.randomize() with { pop_cnt == pc; pop_with_push == pwp; })
+            `uvm_fatal("SEQ", "fail seq_item randomize")
+        seq_item.debug_print("SEQ");
+        finish_item(seq_item);
+    endtask
+
     task body();
         `uvm_info("SEQ", " body", UVM_LOW)
         seq_item = uart_seq_item::type_id::create("uart_seq_item");
+
+        // 1) fixed : fifo 경계 상황                          // fifo 개수
+        `uvm_info("SEQ", "fixed : fill fifo -> full", UVM_LOW)
+        repeat (4) send(0, 0);                              // 1 2 3 4 (full)
+        `uvm_info("SEQ", "fixed : push on full (drop)", UVM_LOW)
+        send(0, 0);                                         // 4 (버려짐)
+        `uvm_info("SEQ", "fixed : push & pop on full", UVM_LOW)
+        send(0, 1);                                         // 4 -> 3 (pop 만, 버려짐)
+        `uvm_info("SEQ", "fixed : pop to empty, pop on empty", UVM_LOW)
+        send(3, 0);                                         // 3 -> 4 -> 1
+        send(3, 0);                                         // 1 -> 2 -> 0 (마지막 pop 은 empty)
+        `uvm_info("SEQ", "fixed : push & pop on empty", UVM_LOW)
+        send(0, 1);                                         // 0 -> 1 (push 만)
+        `uvm_info("SEQ", "fixed : push & pop on mid", UVM_LOW)
+        send(1, 1);                                         // 1 -> 1 -> 0
+
+        // 2) random
+        `uvm_info("SEQ", "random start", UVM_LOW)
         repeat (run_count) begin
             start_item(
                 seq_item);  //request wait until calling from driver request
