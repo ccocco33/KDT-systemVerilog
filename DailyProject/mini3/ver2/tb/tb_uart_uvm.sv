@@ -14,6 +14,13 @@ package uart_rx_pkg;
         SLOWER
     } kind_e;
 
+    typedef enum logic [1:0] {
+        S_IDLE  = 2'd0,
+        S_START = 2'd1,
+        S_DATA  = 2'd2,
+        S_STOP  = 2'd3
+    } rx_state_e;
+
 endpackage
 
 
@@ -38,6 +45,9 @@ interface uart_interface (
     logic [1:0] c_state, n_state;
     logic [2:0] bit_cnt;
     logic       b_tick;
+
+    rx_state_e c_state_name;                       // 파형 보기용
+    assign c_state_name = rx_state_e'(c_state);    // 숫자 → 이름
 
     //assert************************************************************************************************************************************
 
