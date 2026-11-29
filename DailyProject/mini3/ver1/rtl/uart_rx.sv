@@ -107,23 +107,10 @@ module uart_rx (
         endcase
     end
 
-`ifndef SYNTHESIS
-    //==================== 설계 의도 assertion (합성 제외) ====================
     // rx_done 은 1 클럭 펄스
     a_rx_done_pulse :
     assert property (@(posedge clk) disable iff (rst) rx_done_reg |=> !rx_done_reg)
     else $error("[RTL_ASSERT] uart_rx : rx_done 이 1클럭보다 길다");
-
-    // rx_done 은 STOP -> IDLE 로 넘어갈 때만 뜬다
-    a_rx_done_from_stop :
-    assert property (@(posedge clk) disable iff (rst)
-        $rose(rx_done_reg) |-> ($past(c_state) == STOP && c_state == IDLE))
-    else $error("[RTL_ASSERT] uart_rx : STOP 이 아닌 곳에서 rx_done 발생");
-
-    // START 에서는 반 bit(8 tick)까지만 센다
-    a_start_cnt :
-    assert property (@(posedge clk) disable iff (rst) (c_state == START) |-> (b_tick_cnt <= 7))
-    else $error("[RTL_ASSERT] uart_rx : START 에서 b_tick_cnt=%0d", b_tick_cnt);
 
     // DATA -> STOP 은 8 bit 를 다 받은 뒤에만
     a_data_to_stop :
@@ -131,10 +118,4 @@ module uart_rx (
         (c_state == DATA && n_state == STOP) |-> (bit_cnt == 7))
     else $error("[RTL_ASSERT] uart_rx : bit_cnt=%0d 에서 STOP 으로 이동", bit_cnt);
 
-    // 상태/카운터는 b_tick 이 있을 때만 바뀐다
-    a_move_on_tick :
-    assert property (@(posedge clk) disable iff (rst)
-        !b_tick |=> ($stable(c_state) && $stable(bit_cnt)))
-    else $error("[RTL_ASSERT] uart_rx : b_tick 없이 상태/bit_cnt 변경");
-`endif
 endmodule

@@ -70,13 +70,10 @@ module register_file #(
     //read CL
     assign rdata = register_file[raddr];
 
-`ifndef SYNTHESIS
-    //==================== 설계 의도 assertion (합성 제외) ====================
     // 쓰기할 때 주소/데이터에 X 가 있으면 안 됨
     a_wr_known :
     assert property (@(posedge clk) we |-> !$isunknown({waddr, wdata}))
     else $error("[RTL_ASSERT] register_file : X 쓰기 waddr=%b wdata=%b", waddr, wdata);
-`endif
 endmodule
 
 module control_unit #(
@@ -165,8 +162,8 @@ module control_unit #(
         endcase
     end
 
-`ifndef SYNTHESIS
-    //==================== 설계 의도 assertion (합성 제외) ====================
+
+
     // full 과 empty 는 동시에 1 이 될 수 없다
     a_not_full_and_empty :
     assert property (@(posedge clk) disable iff (rst) !(full_reg && empty_reg))
@@ -182,12 +179,12 @@ module control_unit #(
     a_wptr_step :
     assert property (@(posedge clk) disable iff (rst)
         (wptr_reg != $past(wptr_reg)) |-> (wptr_reg == A_BIT_WIDTH'($past(wptr_reg) + 1)))
-    else $error("[RTL_ASSERT] fifo : wptr 이 %0d -> %0d 로 점프", $past(wptr_reg), wptr_reg);
+    else $error("[RTL_ASSERT] fifo : wptr 이 %0d -> %0d 로 이동", $past(wptr_reg), wptr_reg);
 
     a_rptr_step :
     assert property (@(posedge clk) disable iff (rst)
         (rptr_reg != $past(rptr_reg)) |-> (rptr_reg == A_BIT_WIDTH'($past(rptr_reg) + 1)))
-    else $error("[RTL_ASSERT] fifo : rptr 이 %0d -> %0d 로 점프", $past(rptr_reg), rptr_reg);
+    else $error("[RTL_ASSERT] fifo : rptr 이 %0d -> %0d 로 이동", $past(rptr_reg), rptr_reg);
 
     // empty 에서 pop 만 하면 아무것도 변하지 않는다
     a_pop_on_empty :
@@ -200,5 +197,5 @@ module control_unit #(
     assert property (@(posedge clk) disable iff (rst)
         (push && !pop && full_reg) |=> ($stable(wptr_reg) && full_reg))
     else $error("[RTL_ASSERT] fifo : full 상태의 push 가 wptr 을 움직임");
-`endif
+
 endmodule

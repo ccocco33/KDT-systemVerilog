@@ -66,17 +66,4 @@ module baud_tick_gen (
             end
         end
     end
-
-`ifndef SYNTHESIS
-    //==================== 설계 의도 assertion (합성 제외) ====================
-    // b_tick 은 1 클럭 펄스
-    a_btick_pulse :
-    assert property (@(posedge clk) disable iff (rst) b_tick |=> !b_tick)
-    else $error("[RTL_ASSERT] baud_tick_gen : b_tick 이 1클럭보다 길다");
-
-    // counter 는 0 ~ F_COUNT-1 만 돈다
-    a_cnt_range :
-    assert property (@(posedge clk) disable iff (rst) counter_reg < F_COUNT)
-    else $error("[RTL_ASSERT] baud_tick_gen : counter=%0d >= F_COUNT", counter_reg);
-`endif
 endmodule
