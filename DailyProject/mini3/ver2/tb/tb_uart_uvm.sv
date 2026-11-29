@@ -414,13 +414,19 @@ class uart_rx_monitor_in extends uvm_monitor;
     //2. calculate : uart normal case frame period
     //3. to excute scb, cov write_in(seq_item)
     task run_phase(uvm_phase phase);
+        bit stop_ok;
         super.run_phase(phase);
         `uvm_info("MON_IN", " run pahse !", UVM_LOW)
         forever begin
             wait (!uart_vif.rx);  //wait : until rx 0,@ : edge
             seq_item = uart_seq_item::type_id::create("seq_mon_in");
             seq_item.debug_print("MON_IN", "start bit detected");
-            uart_rx_collector(seq_item.send_data);
+            uart_rx_collector(seq_item.send_data, stop_ok);
+            if (!stop_ok) begin  // stop bit error -> DUT 도 버림, 기대값 안 보냄
+                seq_item.debug_print("MON_IN", "stop bit error -> drop");
+                wait (uart_vif.rx === 1'b1);  // line idle 까지 대기
+                continue;
+            end
             seq_item.interval = 0;  //test
             seq_item.rst      = uart_vif.rst;
             seq_item.kind     = NORMAL;
@@ -429,8 +435,8 @@ class uart_rx_monitor_in extends uvm_monitor;
         end
     endtask
 
-    //uart_rx_collector : to collect rx data
-    task uart_rx_collector(output bit [7:0] expect_send_data);
+    //uart_rx_collector : to collect rx data, stop bit check
+    task uart_rx_collector(output bit [7:0] expect_send_data, output bit stop_ok);
 
         #(BAUD_PERIOD / 2);
         for (int i = 0; i < 8; i++) begin
@@ -438,6 +444,7 @@ class uart_rx_monitor_in extends uvm_monitor;
             expect_send_data[i] = uart_vif.rx;
         end
         #(BAUD_PERIOD);
+        stop_ok = (uart_vif.rx === 1'b1);  // stop bit 중앙에서 확인
     endtask
 
 
