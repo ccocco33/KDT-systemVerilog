@@ -664,8 +664,8 @@ class uvm_test_uart extends uvm_test;
              hline("="),
              row($sformatf("  RESULT : %s", pass ? "***  PASS  ***" : "!!!  FAIL  !!!")),
              hline("-"),
-             row("  [Scoreboard]  goal 1 (bin)  +  goal 2 (rx_data)"),
-             row($sformatf("    frames      : %0d", scb.total_cnt)),
+             row("  [Scoreboard]"),
+             row($sformatf("    total      : %0d", scb.total_cnt)),
              row($sformatf("    pass / fail : %0d / %0d", scb.pass_cnt, scb.fail_cnt)),
              row($sformatf("    UVM_ERROR   : %0d", n_err))};
         foreach (scb.fail_log[i]) begin
