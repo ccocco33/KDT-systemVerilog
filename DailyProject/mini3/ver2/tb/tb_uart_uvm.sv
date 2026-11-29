@@ -54,97 +54,97 @@ interface uart_interface (
     // 쓰기시 주소/데이터에 X 있으면 알림
     a_wr_known :
     assert property (@(posedge clk) we |-> !$isunknown({wptr, rx_data}))
-    else `uvm_error("ASSERT_FIFO", $sformatf("register_file : X 쓰기 waddr=%b wdata=%b", wptr, rx_data))
+    else `uvm_error("ASSERT_FIFO", $sformatf("register_file : X write waddr=%b wdata=%b", wptr, rx_data))
 
     // full 과 empty 는 동시 1 불가능
     a_not_full_and_empty :
     assert property (@(posedge clk) disable iff (rst) !(full && empty))
-    else `uvm_error("ASSERT_FIFO", "fifo : full 과 empty 가 동시에 1")
+    else `uvm_error("ASSERT_FIFO", "fifo : full and empty are both 1")
 
     // full 이나 empty 일 때는 두 포인터 같음
     a_ptr_equal :
     assert property (@(posedge clk) disable iff (rst)
         (full || empty) |-> (wptr == rptr))
-    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : full/empty 인데 wptr=%0d rptr=%0d", wptr, rptr))
+    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : full/empty but wptr=%0d rptr=%0d", wptr, rptr))
 
     // wptr 한 클럭에 최대 1 칸 이동
     a_wptr_step :
     assert property (@(posedge clk) disable iff (rst)
         (wptr != $past(wptr)) |-> (wptr == 2'($past(wptr) + 1)))
-    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : wptr 이 %0d -> %0d 로 이동", $past(wptr), wptr))
+    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : wptr moved %0d -> %0d", $past(wptr), wptr))
     
     // rptr 한 클럭에 최대 1 칸 이동
     a_rptr_step :
     assert property (@(posedge clk) disable iff (rst)
         (rptr != $past(rptr)) |-> (rptr == 2'($past(rptr) + 1)))
-    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : rptr 이 %0d -> %0d 로 이동", $past(rptr), rptr))
+    else `uvm_error("ASSERT_FIFO", $sformatf("fifo : rptr moved %0d -> %0d", $past(rptr), rptr))
 
     // empty 시 pop -> 변화 x
     a_pop_on_empty :
     assert property (@(posedge clk) disable iff (rst)
         (pop && !rx_done && empty) |=> ($stable(rptr) && empty))
-    else `uvm_error("ASSERT_FIFO", "fifo : empty 상태의 pop 이 rptr 을 움직임")
+    else `uvm_error("ASSERT_FIFO", "fifo : pop on empty moved rptr")
 
     // full 시 push -> 변화 x
     a_push_on_full :
     assert property (@(posedge clk) disable iff (rst)
         (rx_done && !pop && full) |=> ($stable(wptr) && full))
-    else `uvm_error("ASSERT_FIFO", "fifo : full 상태의 push 가 wptr 을 움직임")
+    else `uvm_error("ASSERT_FIFO", "fifo : push on full moved wptr")
 
     // rx_done 은 1 클럭 펄스
     a_rx_done_pulse :
     assert property (@(posedge clk) disable iff (rst) rx_done |=> !rx_done)
-    else `uvm_error("ASSERT_RX", "uart_rx : rx_done 이 1클럭보다 길다")
+    else `uvm_error("ASSERT_RX", "uart_rx : rx_done longer than 1 clk")
 
     // DATA -> STOP 은 8 bit 를 다 받은 뒤에만
     a_data_to_stop :
     assert property (@(posedge clk) disable iff (rst)
         (c_state == 2'd2 && n_state == 2'd3) |-> (bit_cnt == 7))  // 2:DATA, 3:STOP
-    else `uvm_error("ASSERT_RX", $sformatf("uart_rx : bit_cnt=%0d 에서 STOP 으로 이동", bit_cnt))
+    else `uvm_error("ASSERT_RX", $sformatf("uart_rx : go to STOP at bit_cnt=%0d", bit_cnt))
 
     // START 는 정확히 8 tick (= 반 bit) 뒤 DATA 로 -> start bit 중앙 확인
     a_start_len :
     assert property (@(posedge clk) disable iff (rst)
         $rose(c_state == 2'd1) |->
             ((c_state == 2'd1) throughout b_tick[->8]) ##1 (c_state == 2'd2 || c_state == 2'd0))
-    else `uvm_error("ASSERT_RX", "START 구간이 8 tick 이 아님 (중앙 샘플 위치 틀림)")
+    else `uvm_error("ASSERT_RX", "START is not 8 tick (wrong center sampling)")
 
     // DATA 는 정확히 128 tick (= 16 tick x 8bit) 뒤 STOP 으로
     a_data_len :
     assert property (@(posedge clk) disable iff (rst)
         $rose(c_state == 2'd2) |->
             ((c_state == 2'd2) throughout b_tick[->128]) ##1 (c_state == 2'd3))
-    else `uvm_error("ASSERT_RX", "DATA 구간이 128 tick 이 아님")
+    else `uvm_error("ASSERT_RX", "DATA is not 128 tick")
 
     // STOP 은 정확히 16 tick (= 1bit) 뒤 IDLE 로
     a_stop_len :
     assert property (@(posedge clk) disable iff (rst)
         $rose(c_state == 2'd3) |->
             ((c_state == 2'd3) throughout b_tick[->16]) ##1 (c_state == 2'd0))
-    else `uvm_error("ASSERT_RX", "STOP 구간이 16 tick 이 아님")
+    else `uvm_error("ASSERT_RX", "STOP is not 16 tick")
 
     // b_tick 다음 b_tick 까지 651 clk (사이 650 clk 은 0 -> 1clk 펄스도 같이 확인)
     a_btick_period :
     assert property (@(posedge clk) disable iff (rst)
         b_tick |=> (!b_tick) [* BTICK_CLK - 1] ##1 b_tick)
-    else `uvm_error("ASSERT_BTICK", $sformatf("b_tick 간격이 %0d clk 이 아님", BTICK_CLK))
+    else `uvm_error("ASSERT_BTICK", $sformatf("b_tick period is not %0d clk", BTICK_CLK))
 
     // 리셋 해제 후 첫 b_tick 도 651 clk 뒤
     a_btick_first :
     assert property (@(posedge clk) disable iff (rst)
         $fell(rst) |-> (!b_tick) [* BTICK_CLK] ##1 b_tick)
-    else `uvm_error("ASSERT_BTICK", "리셋 해제 후 첫 b_tick 위치가 틀림")
+    else `uvm_error("ASSERT_BTICK", "first b_tick after reset is wrong")
 
     // 클럭이 없는 조합회로라 deferred assertion(assert #0) 사용
     always_comb begin
         a_bin_legal :
         assert #0 (!bin[4] || bin[3:0] == 4'h0)
-        else `uvm_error("ASSERT_DEC", $sformatf("decoder : 정의되지 않은 bin=%b", bin))
+        else `uvm_error("ASSERT_DEC", $sformatf("decoder : undefined bin=%b", bin))
 
         a_valid_iff_hex :
         assert #0 ($isunknown(pop_data) ||
                    ((pop_data inside {[8'h30:8'h39], [8'h41:8'h46], [8'h61:8'h66]}) == !bin[4]))
-        else `uvm_error("ASSERT_DEC", $sformatf("decoder : ascii=0x%02h 인데 bin=%b", pop_data, bin))
+        else `uvm_error("ASSERT_DEC", $sformatf("decoder : ascii=0x%02h but bin=%b", pop_data, bin))
     end
 
 endinterface
@@ -200,7 +200,7 @@ class uart_rx_sequence extends uvm_sequence #(uart_seq_item);
                 seq_item);  //request wait until calling from driver request
             if (!seq_item.randomize())
                 `uvm_fatal("SEQ", "fail seq_item randomize")
-            seq_item.debug_print("SEQ", "item 생성 -> drv");
+            seq_item.debug_print("SEQ", "item created -> drv");
             finish_item(seq_item);
         end
     endtask
@@ -240,12 +240,12 @@ class uart_rx_driver extends uvm_driver #(uart_seq_item);
         forever begin
             //to request to sequence for next seq_item
             seq_item_port.get_next_item(seq_item);
-            seq_item.debug_print("DRV", "item 받음");
+            seq_item.debug_print("DRV", "item received");
             @(negedge uart_vif.clk);
             uart_vif.rst = 0;
-            seq_item.debug_print("DRV", "frame 전송 시작");
+            seq_item.debug_print("DRV", "frame send start");
             uart_sender(seq_item.send_data, NORMAL);
-            seq_item.debug_print("DRV", "frame 전송 끝");
+            seq_item.debug_print("DRV", "frame send end");
             for (int i = 0; i < seq_item.interval; i++) begin
                 #10;
             end
@@ -288,7 +288,7 @@ class uart_rx_driver extends uvm_driver #(uart_seq_item);
             @(negedge uart_vif.clk);
             uart_vif.pop = 0;
         end else begin
-            `uvm_error("DRV", "fifo 가 비어있음 : 프레임을 못 받음")
+            `uvm_error("DRV", "fifo empty : frame not received")
         end
     endtask
 
@@ -326,12 +326,12 @@ class uart_rx_monitor_in extends uvm_monitor;
         forever begin
             wait (!uart_vif.rx);  //wait : until rx 0,@ : edge
             seq_item = uart_seq_item::type_id::create("seq_mon_in");
-            seq_item.debug_print("MON_IN", "start bit 감지");
+            seq_item.debug_print("MON_IN", "start bit detected");
             uart_rx_collector(seq_item.send_data);
             seq_item.interval = 0;  //test
             seq_item.rst      = uart_vif.rst;
             seq_item.kind     = NORMAL;
-            seq_item.debug_print("MON_IN", "수집 완료 -> scb");
+            seq_item.debug_print("MON_IN", "collect done -> scb");
             in_port.write(seq_item);
         end
     endtask
@@ -383,13 +383,13 @@ class uart_rx_monitor_out extends uvm_monitor;
             seq_item          = uart_seq_item::type_id::create("seq_mon_out");
             seq_item.rx_done  = uart_vif.rx_done;
             seq_item.rx_data  = uart_vif.rx_data;
-            seq_item.debug_print("MON_OUT", "rx_done 감지");
+            seq_item.debug_print("MON_OUT", "rx_done detected");
             @(posedge uart_vif.pop);
             seq_item.bin      = uart_vif.bin;
             seq_item.interval = 0;  //test
             seq_item.rst      = uart_vif.rst;
             seq_item.kind     = NORMAL;
-            seq_item.debug_print("MON_OUT", "pop 감지 -> scb");
+            seq_item.debug_print("MON_OUT", "pop detected -> scb");
             out_port.write(seq_item);
         end
     endtask
@@ -474,7 +474,7 @@ class uart_rx_scoreboard extends uvm_scoreboard;
         // store expect data
         expect_data = t.send_data;
         expect_bin  = ref_decode(t.send_data);  // [추가]
-        t.debug_print("SCB", "기대값 저장");
+        t.debug_print("SCB", "expect saved");
     endfunction
     function void write_out(uart_seq_item t);
         string line;
@@ -487,8 +487,8 @@ class uart_rx_scoreboard extends uvm_scoreboard;
         // [수정] 한 줄 표 형식으로 출력
         if (total_cnt == 1) begin
             print_row("");
-            print_row("   No.  | send     | rx_data  | bin  (exp)  | result");
-            print_row(" -------+----------+----------+-------------+---------");
+            print_row("   No.  | send | rx   | bin  (exp)  | result");
+            print_row(" -------+------+------+-------------+---------");
         end
         line = $sformatf(" [%4d] | 0x%02h | 0x%02h | 0x%02h (0x%02h) | %s",
                  total_cnt, expect_data, t.rx_data,
@@ -501,7 +501,7 @@ class uart_rx_scoreboard extends uvm_scoreboard;
             fail_log.push_back(line);
             `uvm_error("SCB", line)
         end
-        t.debug_print("SCB", ok ? "비교 PASS" : "비교 FAIL");
+        t.debug_print("SCB", ok ? "compare PASS" : "compare FAIL");
     endfunction
    
     function void print_row(string s);
